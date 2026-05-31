@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>To the Moon and Back</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #0d0d1a;
+    font-family: 'Press Start 2P', monospace;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #game {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    cursor: pointer;
+    display: block;
+    /* dimensions CSS calculées par resizeCanvas() */
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>
+// ─── CONSTANTS ───────────────────────────────────────────────────────────────
+const SCALE = 3;
+const W = 320, H = 180;
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+canvas.width = W * SCALE;
+canvas.height = H * SCALE;
+ctx.imageSmoothingEnabled = false;
+
+function resizeCanvas() {
+  const s = Math.min(window.innerWidth / canvas.width, window.innerHeight / canvas.height);
+  canvas.style.width  = Math.floor(canvas.width  * s) + 'px';
+  canvas.style.height = Math.floor(canvas.height * s) + 'px';
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// Convertit les coords souris/click en espace interne 320×180
+function toGameCoords(e) {
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left) * W / r.width,
+    y: (e.clientY - r.top)  * H / r.height,
+  };
+}
+
+// ─── PALETTE ─────────────────────────────────────────────────────────────────
+const C = {
+  night:    '#1a1a2e',
+  blueMoon: '#16213e',
+  lavender: '#7b68ee',
+  cream:    '#f5f0e8',
+  caramel:  '#c8956c',
+  moss:     '#4a7c59',
+  moon:     '#ffd700',
+  rose:     '#ffb3ba',
+  white:    '#faf8f2',
+  slate:    '#2d2d44',
+  black:    '#0d0d1a',
+  ground:   '#3a5c3a',
+  dirt:     '#6b4423',
+  dirtL:    '#8b5e3c',
+  lampYellow: '#ffe066',
+  lampOrange: '#ffaa33',
+  red:      '#e05050',
+  tear:     '#aad4ff',
+  heartR:   '#ff6b6b',
+  carrot:   '#ff8c00',
+  carrotG:  '#3a8c3a',
+};
+
+// ─── PIXEL DRAW ───────────────────────────────────────────────────────────────
+function px(x, y, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(Math.floor(x) * SCALE, Math.floor(y) * SCALE, SCALE, SCALE);
+}
+
+function pxRect(x, y, w, h, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(Math.floor(x) * SCALE, Math.floor(y) * SCALE, w * SCALE, h * SCALE);
+}
+
+function drawSprite(sprite, ox, oy) {
+  sprite.forEach((row, dy) => {
+    row.forEach((color, dx) => {
+      if (color !== 0) px(ox + dx, oy + dy, color);
+    });
+  });
+}
+
+// ─── SPRITES ─────────────────────────────────────────────────────────────────
+const _ = 0;
+const cr = C.cream, ca = C.caramel, sl = C.slate, wh = C.white, ro = C.rose, la = C.lavender;
+const dk = C.dirtL; // brun foncé pour contours / ombres
+
+// Maman lièvre (20×34) — debout, bras grands ouverts, museau allongé
+const MAMA = [
+  // Longues oreilles
+  [_,_,_,_,dk,ca,_,_,_,_,_,_,_,ca,dk,_,_,_,_,_],
+  [_,_,_,_,ca,ro,_,_,_,_,_,_,_,ro,ca,_,_,_,_,_],
+  [_,_,_,_,ca,ro,_,_,_,_,_,_,_,ro,ca,_,_,_,_,_],
+  [_,_,_,_,ca,ro,_,_,_,_,_,_,_,ro,ca,_,_,_,_,_],
+  [_,_,_,_,ca,ro,_,_,_,_,_,_,_,ro,ca,_,_,_,_,_],
+  [_,_,_,_,ca,ro,_,_,_,_,_,_,_,ro,ca,_,_,_,_,_],
+  [_,_,_,_,ca,ca,_,_,_,_,_,_,ca,ca,_,_,_,_,_,_],
+  [_,_,_,dk,ca,ca,_,_,_,_,_,ca,ca,dk,_,_,_,_,_,_],
+  // Tête avec museau allongé
+  [_,_,_,_,ca,ca,ca,ca,ca,ca,ca,ca,_,_,_,_,_,_,_,_],
+  [_,_,_,_,ca,cr,cr,cr,cr,cr,cr,ca,_,_,_,_,_,_,_,_],
+  [_,_,_,_,ca,cr,sl,cr,cr,cr,sl,ca,_,_,_,_,_,_,_,_],
+  [_,_,_,_,ca,cr,wh,cr,cr,cr,wh,ca,_,_,_,_,_,_,_,_],
+  [_,_,_,_,ca,ca,cr,cr,cr,cr,ca,ca,ca,ca,_,_,_,_,_,_],
+  [_,_,_,_,_,ca,ca,ca,ca,ca,ca,ca,ca,ca,_,_,_,_,_,_],
+  [_,_,_,_,_,_,ca,ca,ca,ca,ca,ca,_,_,_,_,_,_,_,_],
+  // Cou
+  [_,_,_,_,_,_,ca,cr,cr,cr,ca,_,_,_,_,_,_,_,_,_],
+  // Bras grands ouverts
+  [_,_,ca,ca,ca,ca,ca,cr,cr,ca,ca,ca,ca,ca,_,_,_,_,_,_],
+  [_,ca,ca,_,_,ca,ca,cr,cr,ca,ca,_,_,ca,ca,_,_,_,_,_],
+  [ca,ca,_,_,_,ca,ca,cr,cr,ca,ca,_,_,_,ca,ca,_,_,_,_],
+  // Corps
+  [_,_,_,_,_,ca,ca,cr,cr,ca,ca,_,_,_,_,_,_,_,_,_],
+  [_,_,_,_,_,ca,ca,cr,cr,ca,ca,_,_,_,_,_,_,_,_,_],
+  [_,_,_,_,_,ca,ca,ca,ca,ca,ca,_,_,_,_,_,_,_,_,_],
+  // Hanches
+  [_,_,_,_,ca,ca,_,cr,cr,_,ca,ca,_,_,_,_,_,_,_,_],
+  [_,_,_,ca,ca,_,_,cr,cr,_,_,ca,ca,_,_,_,_,_,_,_],
+  // Longues pattes arrière
+  [_,_,_,ca,ca,_,_,_,_,_,_,ca,ca,_,_,_,_,_,_,_],
+  [_,_,ca,ca,_,_,_,_,_,_,_,_,ca,ca,_,_,_,_,_,_],
+  [_,_,ca,dk,_,_,_,_,_,_,_,_,dk,ca,_,_,_,_,_,_],
+  [_,ca,ca,_,_,_,_,_,_,_,_,_,_,ca,ca,_,_,_,_,_],
+  // Grands pieds de lièvre
+  [ca,ca,ca,ca,_,_,_,_,_,_,_,ca,ca,ca,ca,_,_,_,_,_],
+  [ca,ca,ca,ca,ca,_,_,_,_,_,ca,ca,ca,ca,ca,_,_,_,_,_],
+  [_,dk,dk,dk,_,_,_,_,_,_,_,dk,dk,dk,_,_,_,_,_,_],
+  [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_],
+  [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_],
+  [_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_],
+];
+
+// Enfant lièvre (13×22) — debout, levant les yeux vers maman
+const BABY = [
+  // Longues oreilles
+  [_,_,dk,ca,_,_,_,ca,dk,_,_,_,_],
+  [_,_,ca,ro,_,_,_,ro,ca,_,_,_,_],
+  [_,_,ca,ro,_,_,_,ro,ca,_,_,_,_],
+  [_,_,ca,ro,_,_,_,ro,ca,_,_,_,_],
+  [_,_,ca,ca,_,_,ca,ca,_,_,_,_,_],
+  [_,dk,ca,ca,_,_,ca,ca,dk,_,_,_,_],
+  // Tête
+  [_,_,ca,ca,ca,ca,ca,ca,_,_,_,_,_],
+  [_,_,ca,cr,cr,cr,cr,ca,_,_,_,_,_],
+  [_,_,ca,cr,sl,cr,sl,ca,_,_,_,_,_],
+  [_,_,ca,cr,wh,cr,wh,ca,ca,_,_,_,_],
+  [_,_,_,ca,ca,ca,ca,ca,ca,_,_,_,_],
+  // Corps
+  [_,_,_,ca,cr,cr,ca,_,_,_,_,_,_],
+  [_,ca,ca,ca,cr,cr,ca,ca,ca,_,_,_,_],
+  [ca,ca,_,ca,cr,cr,ca,_,ca,ca,_,_,_],
+  [_,_,_,ca,ca,ca,ca,_,_,_,_,_,_],
+  // Pattes arrière longues
+  [_,_,_,ca,ca,_,ca,ca,_,_,_,_,_],
+  [_,_,ca,ca,_,_,_,ca,ca,_,_,_,_],
+  [_,ca,ca,_,_,_,_,_,ca,ca,_,_,_],
+  [ca,ca,ca,_,_,_,_,_,ca,ca,ca,_,_],
+  [ca,ca,ca,ca,_,_,_,ca,ca,ca,ca,_,_],
+  [_,dk,dk,_,_,_,_,_,dk,dk,_,_,_],
+  [_,_,_,_,_,_,_,_,_,_,_,_,_],
+];
+
+// ─── STARS ───────────────────────────────────────────────────────────────────
+const stars = Array.from({length: 40}, () => ({
+  x: Math.random() * W,
+  y: Math.random() * (H * 0.65),
+  phase: Math.random() * Math.PI * 2,
+  size: Math.random() < 0.3 ? 2 : 1,
+}));
+
+// ─── STATE ───────────────────────────────────────────────────────────────────
+const STATE = {
+  scene: 'title',
+  branch: null,
+  awaitingChoice: false,
+  dialogueIndex: 0,
+  charIndex: 0,
+  charTimer: 0,
+  textDone: false,
+  choices: [],
+  hoverChoice: -1,
+  animTimer: 0,
+  shootingStarX: -1,
+  shootingStarY: -1,
+  shootingStarActive: false,
+  shootingStarDone: false,
+  lampAlpha: 1,
+  tearVisible: false,
+  smileTimer: 0,
+  heartPhase: 0,
+  particlesActive: false,
+  particles: [],
+  carrotsActive: false,
+  carrots: [],
+  titleBlink: 0,
+  titleReady: false,
+  endFade: 0,
+  endFading: false,
+  restartHover: false,
+};
+
+const RESTART_BTN = { x: Math.floor(W/2) - 44, y: 157, w: 88, h: 14 };
+
+// ─── TEXTS ────────────────────────────────────────────────────────────────────
+// Modifie ici tous les textes du jeu.
+const TEXTS = {
+
+  // ── Écran titre ──────────────────────────────────────────────────────────────
+  title: {
+    line1:    "TO THE MOON",
+    line2:    "AND BACK",
+    subtitle: "For Mama, with all my love",
+    start:    "~ click to begin ~",
+  },
+
+  // ── Narration d'intro (pas de choix) ─────────────────────────────────────────
+  intro: "It is time to sleep in the burrow.\nThe little bunny does not want\nto close her eyes.",
+
+  // ── Dialogue 1 — "Combien tu m'aimes ?" ──────────────────────────────────────
+  d1_mama:    "Tell me...\nhow much do you love me?",
+  d1_choiceA: "To the moon and back!",
+  d1_choiceB: "To the end of the world!",
+  d1_choiceC: "Forever and even more!",
+
+  // ── Réponses aux choix 1 ──────────────────────────────────────────────────────
+  branchA: "Ha! And I love you to the stars\nand beyond every galaxy!",
+  branchB: "*She laughs, her ears bounce*\nAnd I love you to the very\nlast carrot in the world!",
+  branchC: "*Her eyes shine*\nAnd I have loved you since\nbefore you were even born...\nand long after I am gone.",
+
+  // ── Dialogue 2 — "Et si tu n'étais plus là ?" ────────────────────────────────
+  d2_baby:    "Mama...\nwhat if one day you\nweren't here anymore?",
+  d2_choiceD: "Let mama answer her way",
+  d2_choiceE: "You'll never leave, will you?",
+
+  // ── Réponses aux choix 2 ─────────────────────────────────────────────────────
+  branchD: "I would be in the wind\nthat moves your ears.\nIn the moonlight on your fur.\nIn every carrot you will ever eat.",
+  branchE: "*She holds the child tight*\nWe never truly disappear\nfrom those we love.\nI will always be there, somewhere.",
+
+  // ── Fins ─────────────────────────────────────────────────────────────────────
+  endPoetic1:     "I love you to the moon...",
+  endPoetic2:     "...and back.",
+  endReassuring1: "Goodnight, my little heart.",
+  endReassuring2: "I love you to the moon\nand back.",
+
+  // ── Noms affichés dans les portraits ─────────────────────────────────────────
+  characters: {
+    mama: "Mama Rabbit",
+    baby: "Daughter Rabbit",
+  },
+
+  // ── Écran de dédicace final ───────────────────────────────────────────────────
+  dedication: {
+    line1:   "Bonne fête, Maman chérie",
+    line2:   "Love you  ♥  Sasha",
+    restart: "Restart",
+  },
+};
+
+// ─── DIALOGUE TREE ───────────────────────────────────────────────────────────
+const TREE = {
+  intro: {
+    speaker: null,
+    text: TEXTS.intro,
+    next: 'dialogue1',
+    choices: null,
+  },
+  dialogue1: {
+    speaker: 'mama',
+    text: TEXTS.d1_mama,
+    next: null,
+    choices: [
+      { label: TEXTS.d1_choiceA, branch: 'A' },
+      { label: TEXTS.d1_choiceB, branch: 'B' },
+      { label: TEXTS.d1_choiceC, branch: 'C' },
+    ],
+  },
+  branchA: {
+    speaker: 'mama',
+    text: TEXTS.branchA,
+    next: 'dialogue2',
+    choices: null,
+    anim: 'starsA',
+  },
+  branchB: {
+    speaker: 'mama',
+    text: TEXTS.branchB,
+    next: 'dialogue2',
+    choices: null,
+    anim: 'carrots',
+  },
+  branchC: {
+    speaker: 'mama',
+    text: TEXTS.branchC,
+    next: 'dialogue2',
+    choices: null,
+    anim: 'tear',
+  },
+  dialogue2: {
+    speaker: 'baby',
+    text: TEXTS.d2_baby,
+    next: null,
+    choices: [
+      { label: TEXTS.d2_choiceD, branch: 'D' },
+      { label: TEXTS.d2_choiceE, branch: 'E' },
+    ],
+  },
+  branchD: {
+    speaker: 'mama',
+    text: TEXTS.branchD,
+    next: 'endPoetic',
+    choices: null,
+    anim: 'particles',
+  },
+  branchE: {
+    speaker: 'mama',
+    text: TEXTS.branchE,
+    next: 'endReassuring',
+    choices: null,
+    anim: 'heart',
+  },
+  endPoetic: {
+    speaker: null,
+    text: TEXTS.endPoetic1,
+    next: 'endPoetic2',
+    choices: null,
+  },
+  endPoetic2: {
+    speaker: null,
+    text: TEXTS.endPoetic2,
+    next: 'finalDedication',
+    choices: null,
+  },
+  endReassuring: {
+    speaker: null,
+    text: TEXTS.endReassuring1,
+    next: 'endReassuring2',
+    choices: null,
+  },
+  endReassuring2: {
+    speaker: null,
+    text: TEXTS.endReassuring2,
+    next: 'finalDedication',
+    choices: null,
+  },
+  finalDedication: {
+    speaker: null,
+    text: null,
+    next: null,
+    choices: null,
+    isFinal: true,
+  },
+};
+
+let currentNode = null;
+
+// ─── AUDIO ───────────────────────────────────────────────────────────────────
+let audioCtx = null;
+let musicPlaying = false;
+let musicTimeout = null;
+
+function initAudio() {
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  } catch(e) {}
+}
+
+const PENTA = [261.63, 293.66, 329.63, 392.00, 440.00]; // C D E G A
+
+function playMusicNote() {
+  if (!audioCtx || !musicPlaying) return;
+  const freq = PENTA[Math.floor(Math.random() * PENTA.length)] * (Math.random() < 0.3 ? 2 : 1);
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0, audioCtx.currentTime);
+  gain.gain.linearRampToValueAtTime(0.08, audioCtx.currentTime + 0.1);
+  gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 1.2);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + 1.4);
+  const delay = 800 + Math.random() * 1200;
+  musicTimeout = setTimeout(playMusicNote, delay);
+}
+
+function startMusic() {
+  if (!audioCtx || musicPlaying) return;
+  musicPlaying = true;
+  playMusicNote();
+}
+
+function playTick() {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.frequency.value = 80;
+  gain.gain.setValueAtTime(0.03, audioCtx.currentTime);
+  gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.03);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + 0.03);
+}
+
+function playSelect() {
+  if (!audioCtx) return;
+  [261.63, 329.63].forEach((freq, i) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.1, audioCtx.currentTime + i * 0.12);
+    gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + i * 0.12 + 0.15);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(audioCtx.currentTime + i * 0.12);
+    osc.stop(audioCtx.currentTime + i * 0.12 + 0.2);
+  });
+}
+
+// ─── SCENE DETECTION ─────────────────────────────────────────────────────────
+function isOutdoorScene() {
+  return STATE.scene === 'endPoetic' || STATE.scene === 'endPoetic2' ||
+         (currentNode && (currentNode === TREE.endPoetic || currentNode === TREE.endPoetic2));
+}
+
+function isReassurScene() {
+  return STATE.scene === 'endReassuring' || STATE.scene === 'endReassuring2';
+}
+
+// ─── DRAW BACKGROUND ─────────────────────────────────────────────────────────
+function drawIndoorBg(t) {
+  // Sky through window
+  pxRect(0, 0, W, H, C.blueMoon);
+
+  // Dirt walls
+  for (let y = 0; y < H; y++) {
+    const noise = Math.floor(Math.sin(y * 0.3) * 2);
+    pxRect(0, y, 18 + noise, 1, C.dirt);
+    pxRect(W - 20 + noise, y, 20, 1, C.dirt);
+  }
+  for (let x = 18; x < W - 18; x++) {
+    const noise = Math.floor(Math.sin(x * 0.4) * 1);
+    pxRect(x, 0, 1, 8 + noise, C.dirt);
+    pxRect(x, H - 10 + noise, 1, 10, C.dirt);
+  }
+
+  // Roots in walls
+  drawRoots();
+
+  // Floor
+  pxRect(18, H - 18, W - 36, 18, C.dirt);
+  pxRect(18, H - 20, W - 36, 2, C.dirtL);
+
+  // Round window (top right)
+  drawRoundWindow(t);
+
+  // Lamp
+  drawLamp(t);
+
+  // Bed
+  drawBed();
+}
+
+function drawRoots() {
+  const rootColor = C.dirtL;
+  // left wall roots
+  [[5,30,12,35],[3,55,15,60],[8,80,13,90],[6,110,16,115],[4,140,14,148]].forEach(([x1,y1,x2,y2]) => {
+    for (let i = 0; i <= 5; i++) {
+      const t = i / 5;
+      const x = x1 + (x2 - x1) * t;
+      const y = y1 + (y2 - y1) * t + Math.sin(t * Math.PI) * 4;
+      px(x, y, rootColor);
+    }
+  });
+  // right wall roots
+  [[W-14,40,W-5,48],[W-16,70,W-6,78],[W-12,100,W-4,108],[W-15,130,W-7,138]].forEach(([x1,y1,x2,y2]) => {
+    for (let i = 0; i <= 5; i++) {
+      const t = i / 5;
+      const x = x1 + (x2 - x1) * t;
+      const y = y1 + (y2 - y1) * t + Math.sin(t * Math.PI) * 3;
+      px(x, y, rootColor);
+    }
+  });
+}
+
+function drawRoundWindow(t) {
+  const cx = 75, cy = 38, r = 22;
+  // Night sky inside window
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      if (dx*dx + dy*dy <= r*r) {
+        px(cx + dx, cy + dy, C.night);
+      }
+    }
+  }
+  // Stars in window
+  const winStars = [{x:cx-10,y:cy-12,p:0.5},{x:cx+8,y:cy-8,p:1.2},{x:cx-5,y:cy+10,p:2.1},{x:cx+14,y:cy+5,p:0.8},{x:cx+2,y:cy-15,p:1.8}];
+  winStars.forEach(s => {
+    const alpha = 0.5 + 0.5 * Math.sin(s.p + t * 0.002);
+    if (alpha > 0.3) px(s.x, s.y, C.moon);
+  });
+  // Moon in window
+  for (let dy = -8; dy <= 8; dy++) {
+    for (let dx = -8; dx <= 8; dx++) {
+      if (dx*dx + dy*dy <= 64) {
+        const shade = (dx + dy) > 2 ? '#e8c800' : C.moon;
+        px(cx + 3 + dx, cy - 5 + dy, shade);
+      }
+    }
+  }
+  // Window border
+  for (let angle = 0; angle < Math.PI * 2; angle += 0.05) {
+    px(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r, C.dirtL);
+    px(cx + Math.cos(angle) * (r+1), cy + Math.sin(angle) * (r+1), C.dirt);
+  }
+  // Frame cross
+  pxRect(cx - r, cy - 1, r * 2, 2, C.dirtL);
+  pxRect(cx - 1, cy - r, 2, r * 2, C.dirtL);
+}
+
+function drawLamp(t) {
+  const lx = 220, ly = 70;
+  // Pole
+  pxRect(lx + 3, ly, 2, 40, C.slate);
+  // Base
+  pxRect(lx, ly + 38, 8, 4, C.slate);
+  // Shade
+  pxRect(lx - 2, ly - 8, 12, 10, C.caramel);
+  pxRect(lx - 4, ly - 10, 16, 3, C.dirtL);
+  // Glow
+  const glow = STATE.lampAlpha;
+  if (glow > 0) {
+    ctx.globalAlpha = glow * 0.3;
+    const grad = ctx.createRadialGradient(lx*SCALE + 4*SCALE, ly*SCALE, 2*SCALE, lx*SCALE + 4*SCALE, ly*SCALE, 30*SCALE);
+    grad.addColorStop(0, C.lampYellow);
+    grad.addColorStop(1, 'transparent');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.globalAlpha = 1;
+    // Bulb
+    px(lx + 3, ly - 2, C.lampYellow);
+    px(lx + 4, ly - 2, C.lampYellow);
+    px(lx + 3, ly - 1, C.lampOrange);
+    px(lx + 4, ly - 1, C.lampOrange);
+  }
+}
+
+function drawBed(withBaby = false) {
+  const bx = 22, by = H - 58;
+  const bw = 110;
+
+  // Tête de lit (headboard) — à gauche
+  pxRect(bx, by - 18, 10, 34, C.dirt);
+  pxRect(bx + 1, by - 16, 8, 30, C.dirtL);
+  pxRect(bx + 2, by - 16, 6, 28, C.caramel);
+  // Bouton déco haut
+  pxRect(bx + 3, by - 20, 4, 4, C.dirtL);
+  pxRect(bx + 4, by - 19, 2, 2, C.caramel);
+
+  // Pied de lit (footboard) — à droite, plus court
+  pxRect(bx + bw, by - 6, 10, 22, C.dirt);
+  pxRect(bx + bw + 1, by - 4, 8, 18, C.dirtL);
+  pxRect(bx + bw + 2, by - 4, 6, 16, C.caramel);
+  pxRect(bx + bw + 3, by - 8, 4, 4, C.dirtL);
+  pxRect(bx + bw + 4, by - 7, 2, 2, C.caramel);
+
+  // Cadre bas du lit
+  pxRect(bx + 8, by + 14, bw - 6, 6, C.dirt);
+  pxRect(bx + 8, by + 13, bw - 6, 2, C.dirtL);
+
+  // Matelas
+  pxRect(bx + 8, by + 4, bw - 6, 12, C.cream);
+
+  // Couverture à carreaux
+  for (let qx = 0; qx < 12; qx++) {
+    for (let qy = 0; qy < 2; qy++) {
+      const col = (qx + qy) % 2 === 0 ? C.rose : C.lavender;
+      pxRect(bx + 36 + qx * 7, by + 5 + qy * 5, 6, 4, col);
+    }
+  }
+  // Repli couverture
+  pxRect(bx + 34, by + 4, bw - 42, 3, C.white);
+
+  // Oreiller
+  pxRect(bx + 10, by, 22, 10, C.white);
+  pxRect(bx + 11, by + 1, 20, 8, '#e8e4dc');
+  // Ombre oreiller
+  pxRect(bx + 10, by + 8, 22, 1, C.dirtL);
+
+  if (withBaby) {
+    // Tête du bébé qui dort, posée sur l'oreiller
+    const hx = bx + 12, hy = by - 5;
+    // Longues oreilles (lièvre) qui dépassent
+    pxRect(hx + 2, hy - 7, 2, 8, C.caramel);
+    pxRect(hx + 3, hy - 5, 1, 5, C.rose);
+    pxRect(hx + 7, hy - 7, 2, 8, C.caramel);
+    pxRect(hx + 8, hy - 5, 1, 5, C.rose);
+    // Tête
+    pxRect(hx, hy, 12, 8, C.caramel);
+    pxRect(hx + 1, hy + 1, 10, 6, C.cream);
+    // Yeux fermés (dormant)
+    pxRect(hx + 2, hy + 3, 3, 1, C.slate);
+    pxRect(hx + 7, hy + 3, 3, 1, C.slate);
+    // Couverture sur le corps
+    pxRect(bx + 8, by + 4, 28, 14, C.rose);
+    // Z flottant
+    ctx.save();
+    ctx.font = "6px 'Press Start 2P'";
+    ctx.fillStyle = C.lavender;
+    ctx.globalAlpha = 0.8;
+    ctx.fillText("z", (hx + 14) * SCALE, (hy - 8) * SCALE);
+    ctx.fillText("Z", (hx + 19) * SCALE, (hy - 14) * SCALE);
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+}
+
+// ─── ÉCRAN DE FIN ─────────────────────────────────────────────────────────────
+function drawFinalScreen(t) {
+  // Décor intérieur chaleureux
+  drawIndoorBg(t);
+  // Lit avec le bébé qui dort
+  drawBed(true);
+  // Bandeau de dédicace (y=48 → y=90)
+  drawDedicationBanner();
+  // Maman debout juste sous le bandeau (y=91)
+  drawSprite(MAMA, 148, 91);
+  // Bouton restart
+  drawRestartButton();
+}
+
+function drawDedicationBanner() {
+  const bx = 10, by = 48, bw = W - 20, bh = 42;
+  // Fond du bandeau
+  ctx.globalAlpha = 0.94;
+  pxRect(bx, by, bw, bh, '#1e1035');
+  ctx.globalAlpha = 1;
+  // Bordure double
+  pxRect(bx, by, bw, 1, C.lavender);
+  pxRect(bx, by + bh - 1, bw, 1, C.lavender);
+  pxRect(bx, by, 1, bh, C.lavender);
+  pxRect(bx + bw - 1, by, 1, bh, C.lavender);
+  pxRect(bx + 2, by + 2, bw - 4, 1, C.rose);
+  pxRect(bx + 2, by + bh - 3, bw - 4, 1, C.rose);
+  // Étoiles décoratives aux coins
+  [bx+5, bx+bw-6].forEach(sx => {
+    [by+5, by+bh-6].forEach(sy => {
+      px(sx, sy, C.moon);
+      px(sx+1, sy, C.moon);
+      px(sx, sy+1, C.moon);
+    });
+  });
+  // Texte ligne 1
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = `${7 * SCALE}px 'Press Start 2P'`;
+  ctx.fillStyle = C.rose;
+  ctx.fillText(TEXTS.dedication.line1, (W/2) * SCALE, (by + 18) * SCALE);
+  ctx.font = `${6 * SCALE}px 'Press Start 2P'`;
+  ctx.fillStyle = C.white;
+  ctx.fillText(TEXTS.dedication.line2, (W/2) * SCALE, (by + 34) * SCALE);
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+function drawRestartButton() {
+  const { x, y, w, h } = RESTART_BTN;
+  const hover = STATE.restartHover;
+  pxRect(x, y, w, h, hover ? C.lavender : C.blueMoon);
+  pxRect(x, y, w, 1, C.lavender);
+  pxRect(x, y + h - 1, w, 1, C.lavender);
+  pxRect(x, y, 1, h, C.lavender);
+  pxRect(x + w - 1, y, 1, h, C.lavender);
+  // Flèche gauche
+  px(x + 4, y + 6, hover ? C.slate : C.white);
+  px(x + 5, y + 5, hover ? C.slate : C.white);
+  px(x + 5, y + 7, hover ? C.slate : C.white);
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = `${5 * SCALE}px 'Press Start 2P'`;
+  ctx.fillStyle = hover ? C.slate : C.white;
+  ctx.fillText(TEXTS.dedication.restart, (x + w/2 + 2) * SCALE, (y + 9) * SCALE);
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+function drawOutdoorBg(t) {
+  // Sky gradient
+  pxRect(0, 0, W, H, C.night);
+  // Ground
+  pxRect(0, H - 22, W, 22, C.ground);
+  pxRect(0, H - 24, W, 2, '#3d6b3d');
+  // Stars
+  drawStars(t);
+  // Moon
+  drawBigMoon(t);
+  // Tree silhouette
+  drawTree();
+  // Grass tufts
+  for (let i = 0; i < 15; i++) {
+    const gx = (i * 23 + 7) % (W - 10);
+    px(gx, H - 24, C.moss);
+    px(gx + 1, H - 25, C.moss);
+    px(gx + 2, H - 24, C.moss);
+  }
+}
+
+function drawStars(t) {
+  stars.forEach(s => {
+    const alpha = 0.4 + 0.6 * Math.sin(s.phase + t * 0.002);
+    ctx.globalAlpha = alpha;
+    px(s.x, s.y, C.moon);
+    if (s.size === 2) px(s.x + 1, s.y, C.moon);
+    ctx.globalAlpha = 1;
+  });
+}
+
+function drawBigMoon(t) {
+  const mx = W / 2, my = 45;
+  const pulse = 1 + 0.005 * Math.sin(t * 0.001);
+  const r = Math.floor(28 * pulse);
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const dist = dx*dx + dy*dy;
+      if (dist <= r*r) {
+        const shade = (dx + dy) > 4 ? '#e8c800' : C.moon;
+        px(mx + dx, my + dy, shade);
+      }
+    }
+  }
+  // Glow around moon
+  ctx.globalAlpha = 0.12;
+  const grad = ctx.createRadialGradient(mx*SCALE, my*SCALE, r*SCALE, mx*SCALE, my*SCALE, (r+20)*SCALE);
+  grad.addColorStop(0, C.moon);
+  grad.addColorStop(1, 'transparent');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.globalAlpha = 1;
+}
+
+function drawTree() {
+  const tx = 38, ty = H - 22;
+  // Trunk
+  pxRect(tx + 3, ty - 40, 6, 40, '#2a1f0f');
+  pxRect(tx + 4, ty - 35, 4, 35, '#3a2a1a');
+  // Canopy layers
+  [[tx - 4, ty - 70, 26, 20],[tx - 6, ty - 85, 24, 20],[tx - 2, ty - 95, 18, 16]].forEach(([x,y,w,h]) => {
+    pxRect(x, y, w, h, '#1a3a1a');
+    pxRect(x+2, y+2, w-4, h-4, '#1e4a1e');
+  });
+}
+
+// ─── ANIMATIONS ──────────────────────────────────────────────────────────────
+function initParticles() {
+  STATE.particles = Array.from({length: 25}, () => ({
+    x: 80 + Math.random() * 160,
+    y: 60 + Math.random() * 80,
+    vx: (Math.random() - 0.5) * 0.4,
+    vy: -0.2 - Math.random() * 0.4,
+    life: Math.random(),
+    maxLife: 0.8 + Math.random() * 1.2,
+    color: [C.moon, C.lavender, C.white, C.rose][Math.floor(Math.random()*4)],
+  }));
+  STATE.particlesActive = true;
+}
+
+function updateParticles() {
+  STATE.particles.forEach(p => {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life += 0.008;
+    if (p.life > p.maxLife) {
+      p.x = 80 + Math.random() * 160;
+      p.y = 80 + Math.random() * 60;
+      p.life = 0;
+    }
+  });
+}
+
+function drawParticles() {
+  STATE.particles.forEach(p => {
+    const alpha = Math.sin((p.life / p.maxLife) * Math.PI);
+    ctx.globalAlpha = alpha * 0.9;
+    px(p.x, p.y, p.color);
+    ctx.globalAlpha = 1;
+  });
+}
+
+function initCarrots() {
+  STATE.carrots = Array.from({length: 5}, (_, i) => ({
+    x: 60 + i * 40,
+    y: -10 - i * 8,
+    vy: 0.8 + Math.random() * 0.4,
+    landed: false,
+  }));
+  STATE.carrotsActive = true;
+}
+
+function updateCarrots() {
+  let allLanded = true;
+  STATE.carrots.forEach(c => {
+    if (!c.landed) {
+      c.y += c.vy;
+      if (c.y > H - 60) { c.landed = true; c.y = H - 60; }
+      else allLanded = false;
+    }
+  });
+}
+
+function drawCarrots() {
+  STATE.carrots.forEach(c => {
+    // Carrot body
+    pxRect(c.x, c.y + 3, 4, 8, C.carrot);
+    pxRect(c.x + 1, c.y + 2, 2, 10, '#ff6600');
+    // Green top
+    px(c.x, c.y, C.carrotG);
+    px(c.x + 1, c.y - 1, C.carrotG);
+    px(c.x + 2, c.y, C.carrotG);
+    px(c.x + 3, c.y + 1, C.carrotG);
+  });
+}
+
+function drawHeart(cx, cy, phase) {
+  const scale = 1 + 0.2 * Math.sin(phase);
+  const s = Math.round(scale * 1);
+  const col = C.heartR;
+  // Heart shape 7×6 scaled
+  const heart = [
+    [_,col,col,_,col,col,_],
+    [col,col,col,col,col,col,col],
+    [col,col,col,col,col,col,col],
+    [_,col,col,col,col,col,_],
+    [_,_,col,col,col,_,_],
+    [_,_,_,col,_,_,_],
+  ];
+  drawSprite(heart, cx - 3, cy - 3);
+}
+
+function drawTear(t) {
+  if (!STATE.tearVisible) return;
+  const tearX = 110, tearY = 102;
+  const elapsed = t - STATE.tearStartTime;
+  if (elapsed < 2000) {
+    px(tearX, tearY, C.tear);
+    px(tearX, tearY + 1, C.tear);
+    px(tearX, tearY + 2, '#88bbff');
+  }
+}
+
+function drawShootingStar(t) {
+  if (!STATE.shootingStarActive) return;
+  const elapsed = t - STATE.shootingStarStart;
+  const dur = 2500;
+  if (elapsed > dur) { STATE.shootingStarActive = false; STATE.shootingStarDone = true; return; }
+  const prog = elapsed / dur;
+  const sx = 20 + prog * (W - 40);
+  const sy = 20 + prog * 60;
+  // Trail
+  for (let i = 0; i < 8; i++) {
+    const tp = prog - i * 0.02;
+    if (tp < 0) continue;
+    const tx = 20 + tp * (W - 40);
+    const ty = 20 + tp * 60;
+    ctx.globalAlpha = (1 - i/8) * 0.8;
+    px(tx, ty, C.white);
+    ctx.globalAlpha = 1;
+  }
+  px(sx, sy, C.white);
+  px(sx+1, sy, C.moon);
+}
+
+// ─── DRAW CHARACTERS ─────────────────────────────────────────────────────────
+function drawCharacters() {
+  const node = currentNode;
+  if (!node) return;
+  const scene = STATE.scene;
+
+  if (isOutdoorScene()) {
+    // Both looking at moon, from behind
+    drawRabbitBack(120, H - 60, 'mama');
+    drawRabbitBack(170, H - 50, 'baby');
+    return;
+  }
+
+  if (isReassurScene()) {
+    // Maman tenant l'enfant (câlin)
+    drawSprite(MAMA, 88, H - 112);
+    drawSprite(BABY, 104, H - 90);
+    return;
+  }
+
+  // Scène intérieure normale
+  drawSprite(MAMA, 68, H - 112);
+  drawSprite(BABY, 192, H - 90);
+}
+
+function drawRabbitBack(x, y, type) {
+  const isMama = type === 'mama';
+  const w = isMama ? 14 : 10;
+  const h = isMama ? 22 : 16;
+  const bodyCol = C.caramel;
+  const earH = isMama ? 16 : 11;
+  const earW = 2;
+  // Oreilles longues (lièvre)
+  pxRect(x + 2, y - earH, earW, earH, bodyCol);
+  px(x + 2, y - earH, dk); px(x + 3, y - earH, dk);
+  pxRect(x + 3, y - earH + 2, 1, earH - 4, C.rose);
+  pxRect(x + w - 4, y - earH, earW, earH, bodyCol);
+  px(x + w - 4, y - earH, dk); px(x + w - 3, y - earH, dk);
+  pxRect(x + w - 3, y - earH + 2, 1, earH - 4, C.rose);
+  // Tête
+  pxRect(x + 1, y - 5, w - 2, 7, bodyCol);
+  pxRect(x + 2, y - 6, w - 4, 2, bodyCol);
+  // Corps
+  pxRect(x, y, w, h, bodyCol);
+  // Ventre crème
+  pxRect(x + 3, y + 2, w - 6, h - 4, C.cream);
+  // Queue courte
+  pxRect(x + w/2 - 1, y + h - 3, 3, 3, C.white);
+  // Grandes pattes arrière de lièvre
+  pxRect(x - 2, y + h - 4, 5, 3, bodyCol);
+  pxRect(x + w - 3, y + h - 4, 5, 3, bodyCol);
+  px(x - 2, y + h - 2, dk); px(x - 1, y + h - 2, dk);
+  px(x + w - 3, y + h - 2, dk); px(x + w - 2, y + h - 2, dk);
+  if (isMama && STATE.scene === 'endReassuring2') {
+    // Dress bottom
+    pxRect(x - 2, y + h - 6, w + 4, 6, C.rose);
+  }
+}
+
+// ─── STARS BURST ANIMATION (branch A) ────────────────────────────────────────
+let starBurstParticles = [];
+function initStarBurst() {
+  starBurstParticles = Array.from({length: 20}, () => ({
+    x: 85, y: 80,
+    vx: (Math.random() - 0.5) * 2,
+    vy: -Math.random() * 2 - 0.5,
+    life: 0,
+    col: [C.moon, C.white, C.lavender][Math.floor(Math.random()*3)],
+  }));
+}
+function updateStarBurst() {
+  starBurstParticles.forEach(p => {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.05;
+    p.life += 0.02;
+  });
+}
+function drawStarBurst() {
+  starBurstParticles.forEach(p => {
+    if (p.life > 1) return;
+    ctx.globalAlpha = 1 - p.life;
+    px(p.x, p.y, p.col);
+    ctx.globalAlpha = 1;
+  });
+}
+
+// ─── DIALOGUE BOX ────────────────────────────────────────────────────────────
+const DBOX = { x: 4, y: H - 52, w: W - 8, h: 48 };
+
+function drawDialogueBox() {
+  if (!currentNode) return;
+  const node = currentNode;
+
+  // Box
+  ctx.globalAlpha = 0.93;
+  pxRect(DBOX.x, DBOX.y, DBOX.w, DBOX.h, C.blueMoon);
+  ctx.globalAlpha = 1;
+
+  // Border
+  pxRect(DBOX.x, DBOX.y, DBOX.w, 1, C.lavender);
+  pxRect(DBOX.x, DBOX.y + DBOX.h - 1, DBOX.w, 1, C.lavender);
+  pxRect(DBOX.x, DBOX.y, 1, DBOX.h, C.lavender);
+  pxRect(DBOX.x + DBOX.w - 1, DBOX.y, 1, DBOX.h, C.lavender);
+
+  // Portrait
+  const hasPortrait = node.speaker === 'mama' || node.speaker === 'baby';
+  const textStartX = DBOX.x + (hasPortrait ? 58 : 8);
+
+  if (node.speaker === 'mama') {
+    ctx.save();
+    ctx.scale(1, 1);
+    drawMiniPortrait(DBOX.x + 4, DBOX.y + 4, 'mama');
+    ctx.restore();
+  } else if (node.speaker === 'baby') {
+    drawMiniPortrait(DBOX.x + 4, DBOX.y + 4, 'baby');
+  }
+
+  // Text (with typewriter)
+  const fullText = node.text || '';
+  const displayed = fullText.slice(0, STATE.charIndex);
+  drawPixelText(displayed, textStartX, DBOX.y + 8, W - textStartX - 10, 6);
+
+  // Choices
+  if (STATE.textDone && node.choices && node.choices.length) {
+    drawChoices(node.choices);
+  }
+
+  // Continue arrow
+  if (STATE.textDone && !node.choices && !node.isEnd) {
+    const blink = Math.floor(Date.now() / 400) % 2;
+    if (blink) {
+      pxRect(DBOX.x + DBOX.w - 10, DBOX.y + DBOX.h - 8, 6, 4, C.lavender);
+    }
+  }
+
+}
+
+function drawMiniPortrait(x, y, who) {
+  const pw = 50, ph = 40;
+  const isMama = who === 'mama';
+
+  // Fond
+  pxRect(x, y, pw, ph, '#0c0c20');
+
+  // Bandeau nom en bas
+  const nameH = isMama ? 12 : 18;
+  const nameY = y + ph - nameH;
+  pxRect(x, nameY, pw, nameH, isMama ? '#2a0e3a' : '#091828');
+  pxRect(x, nameY, pw, 1, C.lavender);
+  // Séparateur droit
+  pxRect(x + pw, y, 1, ph, C.lavender);
+
+  // Nom — font proportionnelle au canvas (×SCALE pour netteté)
+  ctx.save();
+  ctx.font = `${5 * SCALE}px 'Press Start 2P'`;
+  ctx.fillStyle = isMama ? C.rose : '#88ccff';
+  ctx.textAlign = 'center';
+  if (isMama) {
+    ctx.fillText(TEXTS.characters.mama, (x + pw / 2) * SCALE, (nameY + 9) * SCALE);
+  } else {
+    ctx.fillText('Daughter', (x + pw / 2) * SCALE, (nameY + 7) * SCALE);
+    ctx.fillText('Rabbit',   (x + pw / 2) * SCALE, (nameY + 15) * SCALE);
+  }
+  ctx.textAlign = 'left';
+  ctx.restore();
+
+  // Zone image : 50 × 28px (au-dessus du bandeau nom)
+  const imgH = ph - nameH; // = 28
+  if (isMama) {
+    // ── Grand lièvre assis (inspiré illustration) ──────────────────────────────
+    // Longues oreilles fines
+    pxRect(x+15, y+0, 3, 14, ca); pxRect(x+16, y+1, 1, 12, ro);
+    px(x+15, y+0, dk); px(x+17, y+0, dk);
+    pxRect(x+28, y+0, 3, 14, ca); pxRect(x+29, y+1, 1, 12, ro);
+    px(x+28, y+0, dk); px(x+30, y+0, dk);
+    // Tête large et ronde
+    pxRect(x+9,  y+11, 28, 10, ca);
+    pxRect(x+11, y+12, 24,  8, cr);
+    // Yeux ronds avec reflet
+    pxRect(x+13, y+13, 4, 4, sl); px(x+13, y+13, dk); px(x+14, y+13, wh);
+    pxRect(x+29, y+13, 4, 4, sl); px(x+29, y+13, dk); px(x+30, y+13, wh);
+    // Museau allongé vers la droite
+    pxRect(x+34, y+14, 7, 4, ca);
+    pxRect(x+35, y+15, 5, 2, cr);
+    px(x+39, y+16, ro);
+    // Corps rond assis
+    pxRect(x+5,  y+20, 36, 7, ca);
+    pxRect(x+8,  y+21, 30, 5, cr);
+    // Pattes avant
+    pxRect(x+5,  y+25, 8, 2, ca);
+    pxRect(x+33, y+25, 8, 2, ca);
+    px(x+5, y+26, dk); px(x+6, y+26, dk); px(x+7, y+26, dk);
+    px(x+33,y+26, dk); px(x+34,y+26, dk); px(x+35,y+26, dk);
+  } else {
+    // ── Petit lièvre debout, bras levés (comme dans le livre) ─────────────────
+    // Oreilles plus courtes
+    pxRect(x+17, y+1, 2, 10, ca); pxRect(x+18, y+2, 1, 8, ro);
+    px(x+17, y+1, dk); px(x+18, y+1, dk);
+    pxRect(x+28, y+1, 2, 10, ca); pxRect(x+29, y+2, 1, 8, ro);
+    px(x+28, y+1, dk); px(x+29, y+1, dk);
+    // Petite tête
+    pxRect(x+14, y+10, 18,  9, ca);
+    pxRect(x+16, y+11, 14,  7, cr);
+    // Yeux grands ouverts
+    pxRect(x+16, y+12, 3, 3, sl); px(x+16, y+12, dk); px(x+17, y+12, wh);
+    pxRect(x+28, y+12, 3, 3, sl); px(x+28, y+12, dk); px(x+29, y+12, wh);
+    px(x+23, y+15, ro);
+    // Corps debout
+    pxRect(x+15, y+18, 16, 7, ca);
+    pxRect(x+17, y+19, 12, 5, cr);
+    // Bras levés (comme dans l'illustration)
+    pxRect(x+8,  y+17, 7, 4, ca); px(x+8,  y+16, ca); px(x+9,  y+15, ca);
+    pxRect(x+31, y+17, 7, 4, ca); px(x+36, y+16, ca); px(x+35, y+15, ca);
+    // Petites pattes
+    pxRect(x+14, y+24, 6, 2, ca);
+    pxRect(x+26, y+24, 6, 2, ca);
+    px(x+14,y+25,dk); px(x+15,y+25,dk);
+    px(x+26,y+25,dk); px(x+27,y+25,dk);
+  }
+}
+
+function drawPixelText(text, x, y, maxW, fontSize) {
+  ctx.save();
+  // Multiplier par SCALE pour un rendu net sur le canvas ×3
+  ctx.font = `${fontSize * SCALE}px 'Press Start 2P'`;
+  ctx.fillStyle = C.white;
+  const lines = text.split('\n');
+  const lineH = fontSize + 4;
+  lines.forEach((line, i) => {
+    ctx.fillText(line, x * SCALE, (y + i * lineH + fontSize) * SCALE);
+  });
+  ctx.restore();
+}
+
+function drawChoices(choices) {
+  const startY = DBOX.y - (choices.length * 14 + 4);
+  choices.forEach((ch, i) => {
+    const cy = startY + i * 14;
+    const isHover = STATE.hoverChoice === i;
+    const bg = isHover ? C.lavender : C.blueMoon;
+    const textCol = isHover ? C.slate : C.white;
+
+    pxRect(DBOX.x + 2, cy, DBOX.w - 4, 12, bg);
+    pxRect(DBOX.x + 2, cy, DBOX.w - 4, 1, C.lavender);
+    pxRect(DBOX.x + 2, cy + 11, DBOX.w - 4, 1, C.lavender);
+    pxRect(DBOX.x + 2, cy, 1, 12, C.lavender);
+    pxRect(DBOX.x + DBOX.w - 5, cy, 1, 12, C.lavender);
+
+    ctx.save();
+    ctx.font = `${5 * SCALE}px 'Press Start 2P'`;
+    ctx.fillStyle = textCol;
+    ctx.fillText(`${i+1}. ${ch.label}`, (DBOX.x + 8) * SCALE, (cy + 8) * SCALE);
+    ctx.restore();
+  });
+}
+
+// ─── TITLE SCREEN ─────────────────────────────────────────────────────────────
+function drawTitle(t) {
+  pxRect(0, 0, W, H, C.black);
+  // Stars
+  drawStars(t);
+  // Moon
+  const mx = W/2, my = 55;
+  for (let dy = -20; dy <= 20; dy++) {
+    for (let dx = -20; dx <= 20; dx++) {
+      if (dx*dx + dy*dy <= 400) {
+        px(mx+dx, my+dy, (dx+dy)>3 ? '#e8c800' : C.moon);
+      }
+    }
+  }
+  // Title text
+  ctx.save();
+  ctx.font = `${10 * SCALE}px 'Press Start 2P'`;
+  ctx.fillStyle = C.moon;
+  ctx.textAlign = 'center';
+  ctx.fillText(TEXTS.title.line1,    W/2 * SCALE, 100 * SCALE);
+  ctx.fillText(TEXTS.title.line2,    W/2 * SCALE, 115 * SCALE);
+  ctx.fillStyle = C.rose;
+  ctx.font = `${6 * SCALE}px 'Press Start 2P'`;
+  ctx.fillText(TEXTS.title.subtitle, W/2 * SCALE, 135 * SCALE);
+  if (Math.floor(t / 500) % 2 === 0) {
+    ctx.fillStyle = C.white;
+    ctx.font = `${6 * SCALE}px 'Press Start 2P'`;
+    ctx.fillText(TEXTS.title.start,  W/2 * SCALE, 158 * SCALE);
+  }
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+// ─── LOAD NODE ───────────────────────────────────────────────────────────────
+function loadNode(key) {
+  STATE.scene = key;
+  currentNode = TREE[key];
+  STATE.charIndex = 0;
+  STATE.charTimer = 0;
+  STATE.textDone = false;
+  STATE.awaitingChoice = false;
+  STATE.hoverChoice = -1;
+  STATE.tearVisible = false;
+  STATE.tearStartTime = 0;
+  STATE.endFading = false;
+  STATE.endFade = 0;
+  STATE.shootingStarActive = false;
+  STATE.shootingStarDone = false;
+
+  if (currentNode.anim === 'particles') initParticles();
+  if (currentNode.anim === 'carrots') initCarrots();
+  if (currentNode.anim === 'starsA') initStarBurst();
+  if (key === 'endPoetic2') {
+    STATE.shootingStarActive = true;
+    STATE.shootingStarStart = performance.now();
+  }
+  if (key === 'branchC') {
+    STATE.tearVisible = true;
+    STATE.tearStartTime = performance.now();
+  }
+}
+
+function restartGame() {
+  STATE.lampAlpha = 1;
+  STATE.particlesActive = false;
+  STATE.carrotsActive = false;
+  STATE.heartPhase = 0;
+  STATE.branch = null;
+  STATE.restartHover = false;
+  STATE.endFade = 0;
+  STATE.endFading = false;
+  STATE.scene = 'title';
+  currentNode = null;
+}
+
+function advanceNode() {
+  if (!currentNode) return;
+  if (currentNode.next === 'finalDedication') {
+    STATE.scene = 'finalDedication';
+    currentNode = null;
+    return;
+  }
+  if (currentNode.next) {
+    loadNode(currentNode.next);
+  }
+}
+
+function selectChoice(index) {
+  if (!currentNode || !currentNode.choices) return;
+  const ch = currentNode.choices[index];
+  if (!ch) return;
+  playSelect();
+  STATE.branch = ch.branch;
+  if (ch.branch === 'A') loadNode('branchA');
+  else if (ch.branch === 'B') loadNode('branchB');
+  else if (ch.branch === 'C') loadNode('branchC');
+  else if (ch.branch === 'D') loadNode('branchD');
+  else if (ch.branch === 'E') loadNode('branchE');
+}
+
+// ─── UPDATE ──────────────────────────────────────────────────────────────────
+let lastT = 0;
+function update(t) {
+  const dt = t - lastT;
+  lastT = t;
+
+  if (STATE.scene === 'title') return;
+
+  // Typewriter
+  if (currentNode && !STATE.textDone) {
+    STATE.charTimer += dt;
+    if (STATE.charTimer >= 40) {
+      STATE.charTimer = 0;
+      const full = currentNode.text || '';
+      if (STATE.charIndex < full.length) {
+        STATE.charIndex++;
+        if (full[STATE.charIndex-1] !== '\n' && full[STATE.charIndex-1] !== ' ') {
+          playTick();
+        }
+      } else {
+        STATE.textDone = true;
+        STATE.awaitingChoice = !!currentNode.choices;
+      }
+    }
+  }
+
+  // Animations
+  if (STATE.particlesActive) updateParticles();
+  if (STATE.carrotsActive) updateCarrots();
+  if (currentNode && currentNode.anim === 'starsA') updateStarBurst();
+  if (currentNode && currentNode.anim === 'heart') STATE.heartPhase += 0.08;
+
+}
+
+// ─── DRAW ─────────────────────────────────────────────────────────────────────
+function draw(t) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  if (STATE.scene === 'title') {
+    drawTitle(t);
+    return;
+  }
+
+  if (STATE.scene === 'finalDedication') {
+    drawFinalScreen(t);
+    return;
+  }
+
+  // Background
+  if (isOutdoorScene()) {
+    drawOutdoorBg(t);
+  } else {
+    drawIndoorBg(t);
+    // Full star field when outdoor bg needed mid-dialogue
+    if (STATE.scene === 'dialogue2' || STATE.scene === 'branchD' || STATE.scene === 'branchE') {
+      // Stars visible through window only (already in drawRoundWindow)
+    }
+  }
+
+  // Characters
+  drawCharacters();
+
+  // Anim overlays
+  if (STATE.particlesActive) drawParticles();
+  if (STATE.carrotsActive) drawCarrots();
+  if (currentNode && currentNode.anim === 'starsA') drawStarBurst();
+  if (currentNode && currentNode.anim === 'heart' && STATE.textDone) {
+    drawHeart(130, H - 95, STATE.heartPhase);
+  }
+  if (STATE.scene === 'branchC') drawTear(t);
+  if (STATE.scene === 'endPoetic2' || STATE.scene === 'endPoetic') drawShootingStar(t);
+
+  // Dialogue
+  drawDialogueBox();
+
+}
+
+// ─── MAIN LOOP ───────────────────────────────────────────────────────────────
+function loop(t) {
+  update(t);
+  draw(t);
+  requestAnimationFrame(loop);
+}
+
+// ─── INPUT ───────────────────────────────────────────────────────────────────
+canvas.addEventListener('click', (e) => {
+  if (!audioCtx) initAudio();
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  if (!musicPlaying) startMusic();
+
+  if (STATE.scene === 'title') {
+    loadNode('intro');
+    return;
+  }
+
+  if (STATE.scene === 'finalDedication') {
+    const { x: mx, y: my } = toGameCoords(e);
+    const b = RESTART_BTN;
+    if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) {
+      playSelect();
+      restartGame();
+    }
+    return;
+  }
+
+  if (!currentNode) return;
+
+  // If text not done, skip to end
+  if (!STATE.textDone) {
+    STATE.charIndex = (currentNode.text || '').length;
+    STATE.textDone = true;
+    STATE.awaitingChoice = !!currentNode.choices;
+    if (currentNode.isEnd) STATE.endFading = true;
+    return;
+  }
+
+  // If choices
+  if (currentNode.choices && STATE.hoverChoice >= 0) {
+    selectChoice(STATE.hoverChoice);
+    return;
+  }
+
+  // Advance
+  if (!currentNode.choices) {
+    if (currentNode.isEnd) {
+      advanceNode();
+    } else {
+      advanceNode();
+    }
+  }
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  const { x: mx, y: my } = toGameCoords(e);
+
+  if (STATE.scene === 'finalDedication') {
+    const b = RESTART_BTN;
+    STATE.restartHover = mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h;
+    canvas.style.cursor = STATE.restartHover ? 'pointer' : 'default';
+    return;
+  }
+
+  canvas.style.cursor = 'pointer';
+  if (!currentNode || !currentNode.choices || !STATE.textDone) {
+    STATE.hoverChoice = -1;
+    return;
+  }
+  const choices = currentNode.choices;
+  const startY = DBOX.y - (choices.length * 14 + 4);
+  STATE.hoverChoice = -1;
+  choices.forEach((_, i) => {
+    const cy = startY + i * 14;
+    if (my >= cy && my <= cy + 12 && mx >= DBOX.x + 2 && mx <= DBOX.x + DBOX.w - 4) {
+      STATE.hoverChoice = i;
+    }
+  });
+});
+
+document.addEventListener('keydown', (e) => {
+  if (!audioCtx) initAudio();
+  if (!musicPlaying) startMusic();
+
+  if (STATE.scene === 'title') {
+    loadNode('intro');
+    return;
+  }
+  if (!currentNode) return;
+
+  if (e.key === '1') selectChoice(0);
+  else if (e.key === '2') selectChoice(1);
+  else if (e.key === '3') selectChoice(2);
+  else if (e.key === ' ' || e.key === 'Enter') {
+    if (!STATE.textDone) {
+      STATE.charIndex = (currentNode.text || '').length;
+      STATE.textDone = true;
+      STATE.awaitingChoice = !!currentNode.choices;
+      if (currentNode.isEnd) STATE.endFading = true;
+    } else if (!currentNode.choices) {
+      advanceNode();
+    }
+  }
+});
+
+// ─── START ───────────────────────────────────────────────────────────────────
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
